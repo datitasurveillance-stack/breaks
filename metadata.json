@@ -1,0 +1,6 @@
+{
+  "name": "BreakPulse Workforce",
+  "description": "Enterprise employee break timing calculator, overtime alert console, MS SQL & text ingestion workspace, and PDF reporting dashboard with role-based admin and manager portals.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,557 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Application user with role-based portal access and department assignments.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "manager", "viewer", "pending"]
+        },
+        "assignedDepartments": {
+          "type": "array",
+          "description": "Departments assigned to a manager or viewer, or accessible to an admin."
+        },
+        "portalAccess": {
+          "type": "string",
+          "enum": ["admin_portal", "manager_portal", "viewer_portal", "both", "all"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "suspended"]
+        },
+        "inviteId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "assignedDepartments", "portalAccess", "status", "createdAt", "updatedAt"]
+    },
+    "RoleInvite": {
+      "title": "RoleInvite",
+      "description": "Admin-provisioned role and department invitation for manager or admin login onboarding.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "manager", "viewer"]
+        },
+        "assignedDepartments": {
+          "type": "array"
+        },
+        "portalAccess": {
+          "type": "string",
+          "enum": ["admin_portal", "manager_portal", "viewer_portal", "both", "all"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "revoked"]
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "displayName", "role", "assignedDepartments", "portalAccess", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "GlobalBreakSettings": {
+      "title": "GlobalBreakSettings",
+      "description": "Global break timing limits, shift overtime thresholds, and portal configuration.",
+      "type": "object",
+      "properties": {
+        "dailyBreakLimitMinutes": {
+          "type": "number"
+        },
+        "singleBreakCapMinutes": {
+          "type": "number"
+        },
+        "gracePeriodMinutes": {
+          "type": "number"
+        },
+        "shiftDurationMinutes": {
+          "type": "number"
+        },
+        "overtimeThresholdMinutes": {
+          "type": "number"
+        },
+        "expectedShiftStart": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 8,
+          "pattern": "^[0-9]{1,2}:[0-9]{2}(:[0-9]{2})?$"
+        },
+        "expectedShiftEnd": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 8,
+          "pattern": "^[0-9]{1,2}:[0-9]{2}(:[0-9]{2})?$"
+        },
+        "lateShiftGraceMinutes": {
+          "type": "number"
+        },
+        "earlyOutGraceMinutes": {
+          "type": "number"
+        },
+        "maxBreaksPerShift": {
+          "type": "number"
+        },
+        "continuousWorkLimitMinutes": {
+          "type": "number"
+        },
+        "washroomExclusionMinutes": {
+          "type": "number"
+        },
+        "calculationMode": {
+          "type": "string",
+          "enum": ["shift_gaps", "direct_break"]
+        },
+        "autoAlertManagers": {
+          "type": "boolean"
+        },
+        "overtimeAlertsEnabled": {
+          "type": "boolean"
+        },
+        "adminPortalLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "managerPortalLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "dailyBreakLimitMinutes",
+        "singleBreakCapMinutes",
+        "gracePeriodMinutes",
+        "shiftDurationMinutes",
+        "overtimeThresholdMinutes",
+        "expectedShiftStart",
+        "expectedShiftEnd",
+        "lateShiftGraceMinutes",
+        "earlyOutGraceMinutes",
+        "maxBreaksPerShift",
+        "continuousWorkLimitMinutes",
+        "washroomExclusionMinutes",
+        "calculationMode",
+        "autoAlertManagers",
+        "overtimeAlertsEnabled",
+        "adminPortalLabel",
+        "managerPortalLabel",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "BreakPolicy": {
+      "title": "BreakPolicy",
+      "description": "Department and shift specific break limit and overtime policy override.",
+      "type": "object",
+      "properties": {
+        "department": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "shiftName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "dailyBreakLimitMinutes": {
+          "type": "number"
+        },
+        "singleBreakCapMinutes": {
+          "type": "number"
+        },
+        "shiftDurationMinutes": {
+          "type": "number"
+        },
+        "overtimeThresholdMinutes": {
+          "type": "number"
+        },
+        "expectedShiftStart": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 8,
+          "pattern": "^[0-9]{1,2}:[0-9]{2}(:[0-9]{2})?$"
+        },
+        "expectedShiftEnd": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 8,
+          "pattern": "^[0-9]{1,2}:[0-9]{2}(:[0-9]{2})?$"
+        },
+        "maxBreaksPerShift": {
+          "type": "number"
+        },
+        "continuousWorkLimitMinutes": {
+          "type": "number"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["department", "shiftName", "dailyBreakLimitMinutes", "singleBreakCapMinutes", "shiftDurationMinutes", "overtimeThresholdMinutes", "expectedShiftStart", "expectedShiftEnd", "maxBreaksPerShift", "continuousWorkLimitMinutes", "createdBy", "createdAt", "updatedAt"]
+    },
+    "EmployeeProfile": {
+      "title": "EmployeeProfile",
+      "description": "Employee directory record powering individual admin and manager interactive panels.",
+      "type": "object",
+      "properties": {
+        "employeeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "employeeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "department": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "shiftName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "customBreakLimitMinutes": {
+          "type": "number"
+        },
+        "supervisorNote": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "on_break", "overtime_flagged", "inactive"]
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["employeeId", "employeeName", "department", "shiftName", "customBreakLimitMinutes", "supervisorNote", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "BreakRecord": {
+      "title": "BreakRecord",
+      "description": "Imported or logged employee punch record containing in/out times, date, department, shift, and employee ID.",
+      "type": "object",
+      "properties": {
+        "employeeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "employeeName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "inTime": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 8,
+          "pattern": "^[0-9]{1,2}:[0-9]{2}(:[0-9]{2})?$"
+        },
+        "outTime": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 8,
+          "pattern": "^[0-9]{1,2}:[0-9]{2}(:[0-9]{2})?$"
+        },
+        "department": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "shiftName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "source": {
+          "type": "string",
+          "enum": ["text_file", "mssql_server", "manual_entry"]
+        },
+        "calculationMode": {
+          "type": "string",
+          "enum": ["shift_gaps", "direct_break"]
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["employeeId", "employeeName", "date", "inTime", "outTime", "department", "shiftName", "source", "calculationMode", "createdBy", "createdAt", "updatedAt"]
+    },
+    "OvertimeAlert": {
+      "title": "OvertimeAlert",
+      "description": "Real-time overtime or break overrun alert routed to managers and admins.",
+      "type": "object",
+      "properties": {
+        "employeeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "employeeName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "department": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "shiftName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "alertType": {
+          "type": "string",
+          "enum": ["overtime", "break_overrun", "combined"]
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["warning", "critical"]
+        },
+        "overtimeMinutes": {
+          "type": "number"
+        },
+        "breakMinutes": {
+          "type": "number"
+        },
+        "breakLimitMinutes": {
+          "type": "number"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "acknowledged", "resolved"]
+        },
+        "acknowledgedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "managerNote": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "employeeId",
+        "employeeName",
+        "department",
+        "shiftName",
+        "date",
+        "alertType",
+        "severity",
+        "overtimeMinutes",
+        "breakMinutes",
+        "breakLimitMinutes",
+        "message",
+        "status",
+        "acknowledgedBy",
+        "managerNote",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PortalSessionLog": {
+      "title": "PortalSessionLog",
+      "description": "Audit log of admin and manager portal sign-ins.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "portal": {
+          "type": "string",
+          "enum": ["admin_portal", "manager_portal", "viewer_portal"]
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "manager", "viewer", "pending"]
+        },
+        "event": {
+          "type": "string",
+          "enum": ["sign_in", "portal_switch", "access_denied"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "portal", "role", "event", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "User accounts with role and department permissions."
+    },
+    "/roleInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/RoleInvite" },
+      "description": "Admin-managed role invitations for manager and admin portal access."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/GlobalBreakSettings" },
+      "description": "Global break limits and shift overtime threshold settings."
+    },
+    "/breakPolicies/{policyId}": {
+      "schema": { "$ref": "#/entities/BreakPolicy" },
+      "description": "Department and shift specific break limit overrides."
+    },
+    "/employees/{employeeDocId}": {
+      "schema": { "$ref": "#/entities/EmployeeProfile" },
+      "description": "Employee master records for interactive admin and manager panels."
+    },
+    "/breakRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/BreakRecord" },
+      "description": "Employee punch records used to compute break durations and overtime."
+    },
+    "/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/OvertimeAlert" },
+      "description": "Real-time overtime and break overrun alerts for managers."
+    },
+    "/portalSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/PortalSessionLog" },
+      "description": "Portal login and switch audit logs."
+    }
+  }
+}

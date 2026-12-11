@@ -1,0 +1,480 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateStr(d) {
+      return d is string && d.size() == 10 && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidTimeStr(t) {
+      return t is string && t.size() >= 4 && t.size() <= 8 && t.matches('^[0-9]{1,2}:[0-9]{2}(:[0-9]{2})?$');
+    }
+
+    function isBoundedStringArray(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || (arr[0] is string && arr[0].size() >= 1 && arr[0].size() <= 80));
+    }
+
+    function userDocExists() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function getUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedEmail() && request.auth.token.email == 'datita.surveillance@gmail.com';
+    }
+
+    function isAdmin() {
+      return isVerifiedEmail() && (
+        isBootstrappedAdmin() ||
+        (userDocExists() && getUserDoc().role == 'admin' && getUserDoc().status == 'active')
+      );
+    }
+
+    function isManager() {
+      return isVerifiedEmail() && userDocExists() && getUserDoc().role == 'manager' && getUserDoc().status == 'active';
+    }
+
+    function isViewer() {
+      return isVerifiedEmail() && userDocExists() && getUserDoc().role == 'viewer' && getUserDoc().status == 'active';
+    }
+
+    function isStaff() {
+      return isAdmin() || isManager();
+    }
+
+    function isStaffOrViewer() {
+      return isAdmin() || isManager() || isViewer();
+    }
+
+    function canAccessDepartment(dept) {
+      return isAdmin() || (isManager() && dept in getUserDoc().assignedDepartments);
+    }
+
+    function canViewerAccessDepartment(dept) {
+      return isViewer() && (
+        getUserDoc().assignedDepartments.size() == 0 ||
+        dept in getUserDoc().assignedDepartments
+      );
+    }
+
+    function isOwner(userId) {
+      return isVerifiedEmail() && request.auth.uid == userId;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserAccount(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'assignedDepartments', 'portalAccess', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'assignedDepartments', 'portalAccess', 'status', 'inviteId', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['admin', 'manager', 'viewer', 'pending']
+        && isBoundedStringArray(data.assignedDepartments, 25)
+        && data.portalAccess in ['admin_portal', 'manager_portal', 'viewer_portal', 'both', 'all']
+        && data.status in ['active', 'suspended']
+        && (!('inviteId' in data) || isValidId(data.inviteId))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoleInvite(data) {
+      return data.keys().hasAll(['email', 'displayName', 'role', 'assignedDepartments', 'portalAccess', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'role', 'assignedDepartments', 'portalAccess', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['admin', 'manager', 'viewer']
+        && isBoundedStringArray(data.assignedDepartments, 25)
+        && data.portalAccess in ['admin_portal', 'manager_portal', 'viewer_portal', 'both', 'all']
+        && data.status in ['active', 'revoked']
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGlobalSettings(data) {
+      return data.keys().hasAll([
+          'dailyBreakLimitMinutes', 'singleBreakCapMinutes', 'gracePeriodMinutes',
+          'shiftDurationMinutes', 'overtimeThresholdMinutes', 'expectedShiftStart',
+          'expectedShiftEnd', 'lateShiftGraceMinutes', 'earlyOutGraceMinutes',
+          'maxBreaksPerShift', 'continuousWorkLimitMinutes', 'washroomExclusionMinutes',
+          'calculationMode', 'autoAlertManagers', 'overtimeAlertsEnabled',
+          'adminPortalLabel', 'managerPortalLabel', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'dailyBreakLimitMinutes', 'singleBreakCapMinutes', 'gracePeriodMinutes',
+          'shiftDurationMinutes', 'overtimeThresholdMinutes', 'expectedShiftStart',
+          'expectedShiftEnd', 'lateShiftGraceMinutes', 'earlyOutGraceMinutes',
+          'maxBreaksPerShift', 'continuousWorkLimitMinutes', 'washroomExclusionMinutes',
+          'calculationMode', 'autoAlertManagers', 'overtimeAlertsEnabled',
+          'adminPortalLabel', 'managerPortalLabel', 'updatedBy', 'updatedAt'
+        ])
+        && data.dailyBreakLimitMinutes is number && data.dailyBreakLimitMinutes >= 1 && data.dailyBreakLimitMinutes <= 480
+        && data.singleBreakCapMinutes is number && data.singleBreakCapMinutes >= 1 && data.singleBreakCapMinutes <= 240
+        && data.gracePeriodMinutes is number && data.gracePeriodMinutes >= 0 && data.gracePeriodMinutes <= 60
+        && data.shiftDurationMinutes is number && data.shiftDurationMinutes >= 60 && data.shiftDurationMinutes <= 960
+        && data.overtimeThresholdMinutes is number && data.overtimeThresholdMinutes >= 0 && data.overtimeThresholdMinutes <= 240
+        && isValidTimeStr(data.expectedShiftStart)
+        && isValidTimeStr(data.expectedShiftEnd)
+        && data.lateShiftGraceMinutes is number && data.lateShiftGraceMinutes >= 0 && data.lateShiftGraceMinutes <= 120
+        && data.earlyOutGraceMinutes is number && data.earlyOutGraceMinutes >= 0 && data.earlyOutGraceMinutes <= 120
+        && data.maxBreaksPerShift is number && data.maxBreaksPerShift >= 1 && data.maxBreaksPerShift <= 10
+        && data.continuousWorkLimitMinutes is number && data.continuousWorkLimitMinutes >= 30 && data.continuousWorkLimitMinutes <= 240
+        && data.washroomExclusionMinutes is number && data.washroomExclusionMinutes >= 0 && data.washroomExclusionMinutes <= 30
+        && data.calculationMode in ['shift_gaps', 'direct_break']
+        && data.autoAlertManagers is bool
+        && data.overtimeAlertsEnabled is bool
+        && data.adminPortalLabel is string && data.adminPortalLabel.size() >= 1 && data.adminPortalLabel.size() <= 80
+        && data.managerPortalLabel is string && data.managerPortalLabel.size() >= 1 && data.managerPortalLabel.size() <= 80
+        && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBreakPolicy(data) {
+      return data.keys().hasAll(['department', 'shiftName', 'dailyBreakLimitMinutes', 'singleBreakCapMinutes', 'shiftDurationMinutes', 'overtimeThresholdMinutes', 'expectedShiftStart', 'expectedShiftEnd', 'maxBreaksPerShift', 'continuousWorkLimitMinutes', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['department', 'shiftName', 'dailyBreakLimitMinutes', 'singleBreakCapMinutes', 'shiftDurationMinutes', 'overtimeThresholdMinutes', 'expectedShiftStart', 'expectedShiftEnd', 'maxBreaksPerShift', 'continuousWorkLimitMinutes', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.department is string && data.department.size() >= 1 && data.department.size() <= 80
+        && data.shiftName is string && data.shiftName.size() >= 1 && data.shiftName.size() <= 80
+        && data.dailyBreakLimitMinutes is number && data.dailyBreakLimitMinutes >= 1 && data.dailyBreakLimitMinutes <= 480
+        && data.singleBreakCapMinutes is number && data.singleBreakCapMinutes >= 1 && data.singleBreakCapMinutes <= 240
+        && data.shiftDurationMinutes is number && data.shiftDurationMinutes >= 60 && data.shiftDurationMinutes <= 960
+        && data.overtimeThresholdMinutes is number && data.overtimeThresholdMinutes >= 0 && data.overtimeThresholdMinutes <= 240
+        && isValidTimeStr(data.expectedShiftStart)
+        && isValidTimeStr(data.expectedShiftEnd)
+        && data.maxBreaksPerShift is number && data.maxBreaksPerShift >= 1 && data.maxBreaksPerShift <= 10
+        && data.continuousWorkLimitMinutes is number && data.continuousWorkLimitMinutes >= 30 && data.continuousWorkLimitMinutes <= 240
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmployee(data) {
+      return data.keys().hasAll(['employeeId', 'employeeName', 'department', 'shiftName', 'customBreakLimitMinutes', 'supervisorNote', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['employeeId', 'employeeName', 'department', 'shiftName', 'customBreakLimitMinutes', 'supervisorNote', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.employeeId is string && data.employeeId.size() >= 1 && data.employeeId.size() <= 64
+        && data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 120
+        && data.department is string && data.department.size() >= 1 && data.department.size() <= 80
+        && data.shiftName is string && data.shiftName.size() >= 1 && data.shiftName.size() <= 80
+        && data.customBreakLimitMinutes is number && data.customBreakLimitMinutes >= 0 && data.customBreakLimitMinutes <= 480
+        && data.supervisorNote is string && data.supervisorNote.size() <= 500
+        && data.status in ['active', 'on_break', 'overtime_flagged', 'inactive']
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBreakRecord(data) {
+      return data.keys().hasAll(['employeeId', 'employeeName', 'date', 'inTime', 'outTime', 'department', 'shiftName', 'source', 'calculationMode', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['employeeId', 'employeeName', 'date', 'inTime', 'outTime', 'department', 'shiftName', 'source', 'calculationMode', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.employeeId is string && data.employeeId.size() >= 1 && data.employeeId.size() <= 64
+        && data.employeeName is string && data.employeeName.size() <= 120
+        && isValidDateStr(data.date)
+        && isValidTimeStr(data.inTime)
+        && isValidTimeStr(data.outTime)
+        && data.department is string && data.department.size() >= 1 && data.department.size() <= 80
+        && data.shiftName is string && data.shiftName.size() >= 1 && data.shiftName.size() <= 80
+        && data.source in ['text_file', 'mssql_server', 'manual_entry']
+        && data.calculationMode in ['shift_gaps', 'direct_break']
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAlert(data) {
+      return data.keys().hasAll([
+          'employeeId', 'employeeName', 'department', 'shiftName', 'date',
+          'alertType', 'severity', 'overtimeMinutes', 'breakMinutes', 'breakLimitMinutes',
+          'message', 'status', 'acknowledgedBy', 'managerNote', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'employeeId', 'employeeName', 'department', 'shiftName', 'date',
+          'alertType', 'severity', 'overtimeMinutes', 'breakMinutes', 'breakLimitMinutes',
+          'message', 'status', 'acknowledgedBy', 'managerNote', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.employeeId is string && data.employeeId.size() >= 1 && data.employeeId.size() <= 64
+        && data.employeeName is string && data.employeeName.size() <= 120
+        && data.department is string && data.department.size() >= 1 && data.department.size() <= 80
+        && data.shiftName is string && data.shiftName.size() >= 1 && data.shiftName.size() <= 80
+        && isValidDateStr(data.date)
+        && data.alertType in ['overtime', 'break_overrun', 'combined']
+        && data.severity in ['warning', 'critical']
+        && data.overtimeMinutes is number && data.overtimeMinutes >= 0 && data.overtimeMinutes <= 1440
+        && data.breakMinutes is number && data.breakMinutes >= 0 && data.breakMinutes <= 1440
+        && data.breakLimitMinutes is number && data.breakLimitMinutes >= 0 && data.breakLimitMinutes <= 480
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 300
+        && data.status in ['active', 'acknowledged', 'resolved']
+        && data.acknowledgedBy is string && data.acknowledgedBy.size() <= 128
+        && data.managerNote is string && data.managerNote.size() <= 500
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPortalSession(data) {
+      return data.keys().hasAll(['uid', 'email', 'portal', 'role', 'event', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'portal', 'role', 'event', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.portal in ['admin_portal', 'manager_portal', 'viewer_portal']
+        && data.role in ['admin', 'manager', 'viewer', 'pending']
+        && data.event in ['sign_in', 'portal_switch', 'access_denied']
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. /users/{userId} - PII isolated to Owner or Admin
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedEmail()
+        && isValidId(userId)
+        && isValidUserAccount(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().uid == userId) ||
+          (
+            isOwner(userId)
+            && incoming().uid == request.auth.uid
+            && incoming().email == request.auth.token.email
+            && (
+              (isBootstrappedAdmin() && incoming().role == 'admin' && incoming().status == 'active' && incoming().portalAccess == 'both') ||
+              (
+                'inviteId' in incoming()
+                && exists(/databases/$(database)/documents/roleInvites/$(incoming().inviteId))
+                && get(/databases/$(database)/documents/roleInvites/$(incoming().inviteId)).data.email == request.auth.token.email
+                && get(/databases/$(database)/documents/roleInvites/$(incoming().inviteId)).data.status == 'active'
+                && incoming().role == get(/databases/$(database)/documents/roleInvites/$(incoming().inviteId)).data.role
+                && incoming().assignedDepartments == get(/databases/$(database)/documents/roleInvites/$(incoming().inviteId)).data.assignedDepartments
+                && incoming().portalAccess == get(/databases/$(database)/documents/roleInvites/$(incoming().inviteId)).data.portalAccess
+                && incoming().status == 'active'
+              ) ||
+              (incoming().role == 'pending' && incoming().assignedDepartments.size() == 0 && incoming().portalAccess == 'manager_portal' && incoming().status == 'active')
+            )
+          )
+        );
+
+      allow update: if isVerifiedEmail()
+        && isValidId(userId)
+        && isValidUserAccount(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // 2. /roleInvites/{inviteId} - Admin-managed invitations
+    match /roleInvites/{inviteId} {
+      allow get: if isValidId(inviteId) && (isAdmin() || (isVerifiedEmail() && existing().email == request.auth.token.email));
+      allow list: if isAdmin() || (isVerifiedEmail() && existing().email == request.auth.token.email);
+
+      allow create: if isAdmin()
+        && isValidId(inviteId)
+        && isValidRoleInvite(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(inviteId)
+        && isValidRoleInvite(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(inviteId) && isAdmin();
+    }
+
+    // 3. /settings/{settingId} - Break limits & global config
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && isStaffOrViewer();
+      allow list: if isStaffOrViewer();
+
+      allow create: if isAdmin()
+        && isValidId(settingId)
+        && isValidGlobalSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(settingId)
+        && isValidGlobalSettings(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    // 4. /breakPolicies/{policyId} - Department & Shift Overrides
+    match /breakPolicies/{policyId} {
+      allow get: if isValidId(policyId) && isStaffOrViewer();
+      allow list: if isStaffOrViewer();
+
+      allow create: if isAdmin()
+        && isValidId(policyId)
+        && isValidBreakPolicy(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidId(policyId)
+        && isValidBreakPolicy(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(policyId) && isAdmin();
+    }
+
+    // 5. /employees/{employeeDocId} - Employee Profiles & Interactive Panel State
+    match /employees/{employeeDocId} {
+      allow get: if isValidId(employeeDocId) && (canAccessDepartment(existing().department) || canViewerAccessDepartment(existing().department));
+      allow list: if isAdmin()
+        || (isManager() && existing().department in getUserDoc().assignedDepartments)
+        || (isViewer() && (getUserDoc().assignedDepartments.size() == 0 || existing().department in getUserDoc().assignedDepartments));
+
+      allow create: if isStaff()
+        && isValidId(employeeDocId)
+        && isValidEmployee(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && canAccessDepartment(incoming().department);
+
+      allow update: if isStaff()
+        && isValidId(employeeDocId)
+        && isValidEmployee(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isManager()
+            && existing().department in getUserDoc().assignedDepartments
+            && incoming().department == existing().department
+            && incoming().diff(existing()).affectedKeys().hasOnly(['supervisorNote', 'status', 'shiftName', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(employeeDocId) && isAdmin();
+    }
+
+    // 6. /breakRecords/{recordId} - Attendance & Break Punch Logs
+    match /breakRecords/{recordId} {
+      allow get: if isValidId(recordId) && (canAccessDepartment(existing().department) || canViewerAccessDepartment(existing().department));
+      allow list: if isAdmin()
+        || (isManager() && existing().department in getUserDoc().assignedDepartments)
+        || (isViewer() && (getUserDoc().assignedDepartments.size() == 0 || existing().department in getUserDoc().assignedDepartments));
+
+      allow create: if isStaff()
+        && isValidId(recordId)
+        && isValidBreakRecord(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && canAccessDepartment(incoming().department);
+
+      allow update: if isStaff()
+        && isValidId(recordId)
+        && isValidBreakRecord(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isManager()
+            && existing().department in getUserDoc().assignedDepartments
+            && incoming().department == existing().department
+            && incoming().diff(existing()).affectedKeys().hasOnly(['inTime', 'outTime', 'shiftName', 'calculationMode', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(recordId) && canAccessDepartment(existing().department);
+    }
+
+    // 7. /alerts/{alertId} - Real-Time Overtime & Break Alerts
+    match /alerts/{alertId} {
+      allow get: if isValidId(alertId) && canAccessDepartment(existing().department);
+      allow list: if isAdmin() || (isManager() && existing().department in getUserDoc().assignedDepartments);
+
+      allow create: if isStaff()
+        && isValidId(alertId)
+        && isValidAlert(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && canAccessDepartment(incoming().department);
+
+      allow update: if isStaff()
+        && isValidId(alertId)
+        && isValidAlert(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isManager()
+            && existing().department in getUserDoc().assignedDepartments
+            && existing().status != 'resolved'
+            && incoming().department == existing().department
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acknowledgedBy', 'managerNote', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(alertId) && isAdmin();
+    }
+
+    // 8. /portalSessions/{sessionId} - Portal Sign-In Logs
+    match /portalSessions/{sessionId} {
+      allow get: if isValidId(sessionId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isVerifiedEmail()
+        && isValidId(sessionId)
+        && isValidPortalSession(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+  }
+}
