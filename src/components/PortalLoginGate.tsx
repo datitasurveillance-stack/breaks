@@ -40,7 +40,16 @@ export const PortalLoginGate: React.FC<PortalLoginGateProps> = ({
     try {
       await signInWithGoogle();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Unable to complete sign-in.';
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      const msg =
+        code === 'auth/unauthorized-domain'
+          ? `This domain (${window.location.hostname}) is not authorized for Google Sign-In. Add it in Firebase Console → Authentication → Settings → Authorized domains.`
+          : err instanceof Error
+            ? err.message
+            : 'Unable to complete sign-in.';
       setAuthError(msg);
     } finally {
       setSigningIn(false);

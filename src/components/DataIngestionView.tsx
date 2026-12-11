@@ -153,6 +153,14 @@ export const DataIngestionView: React.FC<DataIngestionViewProps> = ({
           trustServerCertificate: sqlTrustCert,
         }),
       });
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        setStatusMessage({
+          type: 'error',
+          text: 'Direct MS SQL Server queries require the Node.js backend server and are unavailable on static hosting (such as GitHub Pages). Upload or paste an exported text/CSV file instead.',
+        });
+        return;
+      }
       const data = await res.json();
       if (!res.ok) {
         setStatusMessage({ type: 'error', text: data.error || 'Failed to query MS SQL Server.' });
